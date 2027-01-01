@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
+import sys
 import tempfile
 import threading
 import time
@@ -32,7 +34,14 @@ from transcriber import (
 WORK_ROOT = os.path.join(tempfile.gettempdir(), "bili_wenan_work")
 MAX_TASKS = 30
 
-app = Flask(__name__)
+
+def _resource_path(rel: str) -> str:
+    """定位打包后的资源文件（PyInstaller 冻结模式与源码运行模式通用）。"""
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, rel)
+
+
+app = Flask(__name__, template_folder=_resource_path("templates"))
 app.json.ensure_ascii = False
 
 _tasks: dict[str, dict] = {}
@@ -219,14 +228,51 @@ def api_task(task_id: str):
     return jsonify(snapshot)
 
 
+def _ensure_stdio() -> None:
+    """无控制台（windowed）模式下 stdout/stderr 为 None，兜底避免 print/日志报错。"""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+
+def _pick_port(preferred: int, tries: int = 20) -> int:
+    """优先使用指定端口，被占用时顺延尝试后续端口。"""
+    for port in range(preferred, preferred + tries):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    return preferred
+
+
+def _show_fatal(message: str) -> None:
+    """Windows 下以弹窗提示启动失败原因（无控制台时用户能看到）。"""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, message, "B站文案提取", 0x10)
+            return
+        except Exception:
+            pass
+    print(message)
+
+
 def main() -> None:
-    port = int(os.environ.get("PORT", "5000"))
-    url = f"http://127.0.0.1:{port}"
-    print(f" * B站文案提取工具已启动：{url}")
-    print(" * 按 Ctrl+C 退出")
-    if not os.environ.get("BILI_WENAN_NO_BROWSER"):
-        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
+    _ensure_stdio()
+    try:
+        port = _pick_port(int(os.environ.get("PORT", "5000")))
+        url = f"http://127.0.0.1:{port}"
+        print(f" * B站文案提取工具已启动：{url}")
+        print(" * 关闭此窗口或按 Ctrl+C 退出")
+        if not os.environ.get("BILI_WENAN_NO_BROWSER"):
+            threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+        app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
+    except Exception as exc:  # 启动失败时给出可见提示
+        _show_fatal(f"启动失败：{exc}")
 
 
 if __name__ == "__main__":

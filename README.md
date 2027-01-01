@@ -89,7 +89,26 @@ AI 字幕原文通常不带标点，工具已按停顿间隔自动分段。语�
 首次使用需要下载模型文件（约 460MB 起），取决于网速，请耐心等待；下载完成后后续使用无需重复下载。
 
 **Q：启动时端口被占用？**
-设置环境变量 `PORT=5001` 后重新启动（PowerShell：`$env:PORT=5001; python app.py`）。
+程序会自动顺延尝试后续端口（5001、5002…）并打开对应地址；也可以设置环境变量 `PORT` 指定起始端口（PowerShell：`$env:PORT=5001; python app.py`）。
+
+## 打包为 exe（Windows）
+
+项目已提供 PyInstaller 打包配置，可生成不依赖 Python 环境的独立程序（文件夹版）：
+
+```bat
+build_exe.bat
+```
+
+或手动执行：
+
+```bat
+.venv\Scripts\python.exe build_exe.py
+```
+
+- 产物在 `dist\bili-wenan\`，双击 `bili-wenan.exe` 即可使用（无命令行窗口，自动打开浏览器）
+- 构建脚本会自动把已下载的语音模型复制到 exe 同级的 `models\<模型名>\` 目录（自包含结构、离线可用）；未找到模型时程序首次语音识别会自动下载
+- 整个 `bili-wenan` 文件夹就是完整程序，压缩成 zip 即可分发给他人（对方无需安装 Python）
+- Windows Defender / SmartScreen 可能对未签名 exe 提示风险，选择「仍要运行」即可
 
 ## 项目结构
 
@@ -102,8 +121,11 @@ bili-wenan/
 ├── ytdlp_util.py          # yt-dlp 字幕/音频下载
 ├── transcriber.py         # faster-whisper 语音识别
 ├── templates/index.html   # 网页界面
+├── bili-wenan.spec        # PyInstaller 打包配置
+├── build_exe.py           # 打包脚本（PyInstaller 构建 + 复制模型）
+├── build_exe.bat          # 双击打包入口（Windows）
 ├── requirements.txt
-└── models/                # 语音模型缓存目录（首次 ASR 时自动创建）
+└── models/                # 语音模型缓存目录（随 exe 一起打包）
 ```
 
 ## 声明

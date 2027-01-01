@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import threading
 from typing import Callable, Optional
 
@@ -23,7 +24,14 @@ MODEL_REPOS = {
 # 识别语言：B 站视频以中文为主；英文视频可改为 "en"，自动检测用 None
 ASR_LANGUAGE = "zh"
 
-MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
+def _data_dir() -> str:
+    """模型存放目录：打包后与 exe 同级，源码运行时为项目目录。"""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+MODEL_DIR = os.path.join(_data_dir(), "models")
 
 
 class TranscriberError(Exception):
@@ -71,7 +79,17 @@ def postprocess_zh(text: str) -> str:
     return _fix_zh_punct(_to_simplified(text))
 
 
+def local_model_dir(model_name: str) -> Optional[str]:
+    """打包或手动放置的本地模型目录（models/<name>/model.bin），存在则直接加载、不联网。"""
+    folder = os.path.join(MODEL_DIR, model_name)
+    if os.path.isfile(os.path.join(folder, "model.bin")):
+        return folder
+    return None
+
+
 def model_is_downloaded(model_name: str) -> bool:
+    if local_model_dir(model_name):
+        return True
     repo = MODEL_REPOS.get(model_name, model_name)
     folder = "models--" + repo.replace("/", "--")
     snapshots = os.path.join(MODEL_DIR, folder, "snapshots")
@@ -90,14 +108,15 @@ def _load_model(model_name: str):
         except Exception as exc:  # pragma: no cover
             raise TranscriberError(f"faster-whisper 导入失败：{exc}") from exc
         os.makedirs(MODEL_DIR, exist_ok=True)
+        source = local_model_dir(model_name) or model_name
         try:
             model = WhisperModel(
-                model_name, device="cuda", compute_type="float16", download_root=MODEL_DIR
+                source, device="cuda", compute_type="float16", download_root=MODEL_DIR
             )
         except Exception:
             try:
                 model = WhisperModel(
-                    model_name, device="cpu", compute_type="int8", download_root=MODEL_DIR
+                    source, device="cpu", compute_type="int8", download_root=MODEL_DIR
                 )
             except Exception as exc:
                 raise TranscriberError(f"语音模型加载失败：{exc}") from exc
