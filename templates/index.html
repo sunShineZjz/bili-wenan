@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>B站文案提取</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='28' fill='%23fb7299'/%3E%3Ctext x='50' y='70' font-size='56' text-anchor='middle' fill='white'%3E%E6%96%87%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --pink: #fb7299;
+    --pink-dark: #e85d84;
+    --blue: #00aeec;
+    --text: #1f2333;
+    --text-2: #6b7280;
+    --border: #e6e8f0;
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --radius: 16px;
+    --shadow: 0 10px 30px rgba(31, 35, 51, 0.06), 0 2px 6px rgba(31, 35, 51, 0.04);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(600px 300px at 85% -50px, rgba(0, 174, 236, 0.12), transparent 70%),
+      radial-gradient(600px 300px at 5% -50px, rgba(251, 114, 153, 0.14), transparent 70%),
+      var(--bg);
+    line-height: 1.6;
+  }
+  .container { max-width: 860px; margin: 0 auto; padding: 48px 20px 40px; }
+
+  .hero { text-align: center; margin-bottom: 28px; }
+  .logo {
+    width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 18px;
+    background: linear-gradient(135deg, var(--pink), #ff9ab8);
+    color: #fff; font-size: 28px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 20px rgba(251, 114, 153, 0.35);
+  }
+  .hero h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: 1px; }
+  .hero .sub { margin: 0; color: var(--text-2); font-size: 14px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+
+  .input-row { display: flex; gap: 10px; }
+  .input-row input {
+    flex: 1; min-width: 0; height: 48px; padding: 0 16px; font-size: 15px;
+    font-family: inherit;
+    border: 1.5px solid var(--border); border-radius: 12px; outline: none;
+    transition: border-color .15s, box-shadow .15s; background: #fafbfe;
+    color: var(--text);
+  }
+  .input-row input:focus {
+    border-color: var(--pink);
+    box-shadow: 0 0 0 4px rgba(251, 114, 153, .12);
+    background: #fff;
+  }
+  .input-row input::placeholder { color: #a5abbd; }
+
+  .btn {
+    height: 48px; padding: 0 18px; font-size: 14px; font-weight: 600;
+    font-family: inherit;
+    border-radius: 12px; border: 1.5px solid var(--border);
+    background: #fff; color: var(--text);
+    cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--pink); color: var(--pink-dark); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--pink), #ff8fb0);
+    color: #fff; border: none; padding: 0 26px; font-size: 15px;
+    box-shadow: 0 6px 16px rgba(251, 114, 153, .3);
+  }
+  .btn.primary:hover { filter: brightness(1.04); color: #fff; }
+  .btn.primary:disabled {
+    opacity: .6; cursor: not-allowed; filter: none; transform: none;
+  }
+
+  .advanced { margin-top: 14px; }
+  .advanced summary {
+    cursor: pointer; font-size: 13px; color: var(--text-2);
+    user-select: none; width: fit-content;
+  }
+  .advanced summary:hover { color: var(--pink-dark); }
+  .advanced-body { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .advanced-body label { font-size: 12px; color: var(--text-2); margin-top: 6px; }
+  .advanced-body textarea, .advanced-body select {
+    width: 100%; padding: 10px 12px; font-size: 13px; font-family: inherit;
+    border: 1.5px solid var(--border); border-radius: 10px; outline: none;
+    background: #fafbfe; color: var(--text); resize: vertical;
+  }
+  .advanced-body textarea:focus, .advanced-body select:focus { border-color: var(--pink); }
+
+  .progress-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 14px; font-weight: 600; margin-bottom: 10px;
+  }
+  #percentText { color: var(--pink-dark); font-variant-numeric: tabular-nums; }
+  .progress-track {
+    height: 10px; border-radius: 999px; background: #eef0f6; overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--pink), var(--blue));
+    transition: width .4s ease;
+  }
+  .status-message {
+    margin: 10px 0 0; font-size: 13px; color: var(--text-2);
+    min-height: 20px; word-break: break-word;
+  }
+
+  .error-card { border-color: #fecaca; background: #fff7f7; }
+  .error-title { font-weight: 700; color: #dc2626; margin-bottom: 6px; }
+  .error-card p {
+    margin: 0; color: #7f1d1d; font-size: 14px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+
+  .result-head h2 { margin: 0 0 10px; font-size: 18px; line-height: 1.4; word-break: break-word; }
+  .meta-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    font-size: 12px; padding: 3px 10px; border-radius: 999px;
+    background: #f1f4fb; color: #4b5563; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  .toolbar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+  }
+  .tabs { display: flex; background: #f1f3f9; border-radius: 10px; padding: 3px; gap: 2px; }
+  .tab {
+    border: none; background: transparent; padding: 7px 14px; font-size: 13px;
+    border-radius: 8px; cursor: pointer; color: var(--text-2); font-weight: 600;
+    font-family: inherit; transition: all .15s;
+  }
+  .tab:hover { color: var(--pink-dark); }
+  .tab.active { background: #fff; color: var(--pink-dark); box-shadow: 0 1px 4px rgba(0, 0, 0, .08); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions .btn { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+
+  .result-content {
+    margin: 0; padding: 16px 18px; max-height: 540px; overflow: auto;
+    background: #fafbfe; border: 1px solid var(--border); border-radius: 12px;
+    font-family: inherit; font-size: 15px; line-height: 1.9;
+    white-space: pre-wrap; word-break: break-word; color: var(--text);
+  }
+
+  .footer { text-align: center; font-size: 12px; color: #9ca3af; margin-top: 24px; }
+  .hidden { display: none !important; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 36px; transform: translate(-50%, 20px);
+    background: rgba(31, 35, 51, 0.92); color: #fff; font-size: 13px;
+    padding: 10px 18px; border-radius: 999px; opacity: 0; pointer-events: none;
+    transition: all .25s ease; z-index: 99; max-width: 80vw;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 600px) {
+    .container { padding-top: 28px; }
+    .input-row { flex-direction: column; }
+    .input-row .btn.primary { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main class="container">
+  <header class="hero">
+    <div class="logo">文</div>
+    <h1>B站文案提取</h1>
+    <p class="sub">粘贴视频链接或 BV 号，一键提取视频口播文案</p>
+  </header>
+
+  <section class="card input-card">
+    <div class="input-row">
+      <input id="url" type="text" autocomplete="off" spellcheck="false"
+             placeholder="粘贴 B 站视频链接 / BV 号 / b23.tv 短链">
+      <button id="submitBtn" class="btn primary">提取文案</button>
+    </div>
+    <details class="advanced">
+      <summary>高级选项（可选）</summary>
+      <div class="advanced-body">
+        <label for="cookie">B 站 Cookie（遇到风控或想提高字幕命中率时填写，仅保存在本机）</label>
+        <textarea id="cookie" rows="2" spellcheck="false"
+                  placeholder="SESSDATA=xxxxx; bili_jct=xxxxx（或只粘贴 SESSDATA 的值）"></textarea>
+        <label for="model">语音识别模型（仅无字幕视频使用）</label>
+        <select id="model">
+          {% for m in model_choices %}
+          <option value="{{ m }}" {% if m == default_model %}selected{% endif %}>{{ m }}（{{ model_sizes[m] }}）{% if m == default_model %} · 推荐{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </details>
+  </section>
+
+  <section id="progressCard" class="card progress-card hidden">
+    <div class="progress-head">
+      <span id="stageText">准备中…</span>
+      <span id="percentText">0%</span>
+    </div>
+    <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+    <p id="statusMessage" class="status-message"></p>
+  </section>
+
+  <section id="errorCard" class="card error-card hidden">
+    <div class="error-title">提取失败</div>
+    <p id="errorText"></p>
+  </section>
+
+  <section id="resultCard" class="card result-card hidden">
+    <div class="result-head">
+      <h2 id="videoTitle"></h2>
+      <div class="meta-chips" id="metaChips"></div>
+    </div>
+    <div class="toolbar">
+      <div class="tabs">
+        <button class="tab active" data-view="text">纯文本</button>
+        <button class="tab" data-view="markdown">带时间戳</button>
+        <button class="tab" data-view="srt">SRT</button>
+      </div>
+      <div class="actions">
+        <button id="copyBtn" class="btn">复制文案</button>
+        <button id="dlTxtBtn" class="btn">下载 txt</button>
+        <button id="dlMdBtn" class="btn">下载 md</button>
+        <button id="dlSrtBtn" class="btn">下载 srt</button>
+      </div>
+    </div>
+    <pre id="resultContent" class="result-content"></pre>
+  </section>
+
+  <footer class="footer">仅供个人学习与素材整理使用，请尊重原作者版权</footer>
+</main>
+<div id="toast" class="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const $ = (sel) => document.querySelector(sel);
+  const els = {
+    url: $('#url'),
+    cookie: $('#cookie'),
+    model: $('#model'),
+    submitBtn: $('#submitBtn'),
+    progressCard: $('#progressCard'),
+    stageText: $('#stageText'),
+    percentText: $('#percentText'),
+    progressBar: $('#progressBar'),
+    statusMessage: $('#statusMessage'),
+    errorCard: $('#errorCard'),
+    errorText: $('#errorText'),
+    resultCard: $('#resultCard'),
+    videoTitle: $('#videoTitle'),
+    metaChips: $('#metaChips'),
+    resultContent: $('#resultContent'),
+    copyBtn: $('#copyBtn'),
+    dlTxtBtn: $('#dlTxtBtn'),
+    dlMdBtn: $('#dlMdBtn'),
+    dlSrtBtn: $('#dlSrtBtn'),
+    toast: $('#toast'),
+  };
+
+  const state = { taskId: null, result: null, view: 'text', pollTimer: null, busy: false };
+
+  function show(el) { el.classList.remove('hidden'); }
+  function hide(el) { el.classList.add('hidden'); }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    els.submitBtn.disabled = busy;
+    els.submitBtn.textContent = busy ? '提取中…' : '提取文案';
+  }
+
+  function setProgress(stage, progress, message) {
+    els.stageText.textContent = stage || '';
+    els.percentText.textContent = Math.round(progress || 0) + '%';
+    els.progressBar.style.width = Math.min(100, Math.max(0, progress || 0)) + '%';
+    els.statusMessage.textContent = message || '';
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2000);
+  }
+
+  function showError(msg) {
+    hide(els.resultCard);
+    hide(els.progressCard);
+    els.errorText.textContent = msg || '提取失败';
+    show(els.errorCard);
+    setBusy(false);
+  }
+
+  function fmtDuration(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+  }
+
+  async function submit() {
+    if (state.busy) return;
+    const url = els.url.value.trim();
+    if (!url) {
+      toast('请输入 B 站视频链接或 BV 号');
+      els.url.focus();
+      return;
+    }
+    if (state.pollTimer) {
+      clearTimeout(state.pollTimer);
+      state.pollTimer = null;
+    }
+    state.taskId = null;
+    hide(els.errorCard);
+    hide(els.resultCard);
+    show(els.progressCard);
+    setProgress('提交任务', 0, '');
+    setBusy(true);
+    try {
+      const resp = await fetch('/api/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: url,
+          cookie: els.cookie.value.trim(),
+          model: els.model.value,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        showError(data.error || '提交失败');
+        return;
+      }
+      state.taskId = data.task_id;
+      poll();
+    } catch (err) {
+      showError('无法连接本地服务，请确认程序仍在运行');
+    }
+  }
+
+  async function poll() {
+    if (!state.taskId) return;
+    const taskId = state.taskId;
+    try {
+      const resp = await fetch('/api/task/' + encodeURIComponent(taskId));
+      const task = await resp.json();
+      if (state.taskId !== taskId) return; // 任务已切换
+      if (!resp.ok) {
+        state.taskId = null;
+        showError(task.error || '任务不存在或已过期');
+        return;
+      }
+      if (task.status === 'done') {
+        state.taskId = null;
+        onDone(task.result);
+        return;
+      }
+      if (task.status === 'error') {
+        state.taskId = null;
+        showError(task.error || '提取失败');
+        return;
+      }
+      setProgress(task.stage, task.progress, task.message);
+    } catch (err) {
+      // 轮询偶发失败不终止，稍后重试
+    }
+    state.pollTimer = setTimeout(poll, 700);
+  }
+
+  function onDone(result) {
+    state.result = result;
+    state.view = 'text';
+    hide(els.progressCard);
+    hide(els.errorCard);
+    show(els.resultCard);
+    setBusy(false);
+    els.videoTitle.textContent = result.title || '未命名视频';
+    renderChips(result);
+    renderView();
+    els.resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function renderChips(r) {
+    const chips = [];
+    if (r.owner) chips.push('UP：' + r.owner);
+    chips.push('时长 ' + fmtDuration(r.duration));
+    if (r.pages > 1) chips.push('P' + r.page + ' / ' + r.pages);
+    chips.push(r.method_label + (r.detail ? ' · ' + r.detail : ''));
+    chips.push('约 ' + r.chars + ' 字');
+    els.metaChips.innerHTML = '';
+    for (const text of chips) {
+      const span = document.createElement('span');
+      span.className = 'chip';
+      span.textContent = text;
+      span.title = text;
+      els.metaChips.appendChild(span);
+    }
+  }
+
+  function renderView() {
+    const r = state.result;
+    if (!r) return;
+    const map = { text: r.text, markdown: r.markdown, srt: r.srt };
+    els.resultContent.textContent = map[state.view] || '';
+    els.resultContent.scrollTop = 0;
+    document.querySelectorAll('.tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.view === state.view);
+    });
+  }
+
+  async function copyText() {
+    if (!state.result) return;
+    const text = state.result.text || '';
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('已复制到剪贴板');
+    } catch (err) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        toast('已复制到剪贴板');
+      } catch (e) {
+        toast('复制失败，请手动选择文本');
+      }
+      ta.remove();
+    }
+  }
+
+  function safeName(name) {
+    const cleaned = String(name || '文案')
+      .replace(/[\\/:*?"<>|\r\n]/g, '_')
+      .slice(0, 80)
+      .trim();
+    return cleaned || '文案';
+  }
+
+  function download(ext) {
+    if (!state.result) return;
+    const r = state.result;
+    const content = ext === 'txt' ? r.text : ext === 'md' ? r.markdown : r.srt;
+    const mime = ext === 'srt'
+      ? 'application/x-subrip;charset=utf-8'
+      : 'text/plain;charset=utf-8';
+    const blob = new Blob([content || ''], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = safeName(r.title) + '.' + ext;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  els.submitBtn.addEventListener('click', submit);
+  els.url.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submit();
+    }
+  });
+  els.copyBtn.addEventListener('click', copyText);
+  els.dlTxtBtn.addEventListener('click', () => download('txt'));
+  els.dlMdBtn.addEventListener('click', () => download('md'));
+  els.dlSrtBtn.addEventListener('click', () => download('srt'));
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.addEventListener('click', () => {
+      state.view = t.dataset.view;
+      renderView();
+    });
+  });
+})();
+</script>
+</body>
+</html>
